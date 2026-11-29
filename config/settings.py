@@ -1,3 +1,4 @@
+
 """
 Configuración de web-crud (Django 5.2 LTS).
 
