@@ -1,9 +1,16 @@
 [project]
 name = "web-crud"
 version = "0.1.0"
-requires-python = ">=3.10"
+# Vercel exige Python 3.12+. El servidor local (3.10) sigue usando main.
+requires-python = ">=3.12"
 dependencies = [
   "argon2-cffi==25.1.0",
   "Django==5.2.19",
-  "gunicorn==27.0.1"
+  "gunicorn==27.0.1",
+  "whitenoise>=6.9",
+  "dj-database-url>=2.3",
+  "psycopg[binary]>=3.2"
 ]
+
+[tool.vercel]
+entrypoint = "config.wsgi:application"

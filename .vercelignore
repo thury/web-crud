@@ -1,0 +1,4 @@
+data/
+deploy/
+*.sqlite3
+.git
