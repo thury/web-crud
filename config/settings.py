@@ -1,13 +1,15 @@
 """
 Configuración de web-crud (Django 5.2 LTS).
 
-Todo lo que cambia entre desarrollo y el servidor del cliente se lee de
-variables de entorno (ver deploy/env.example). En el servidor las carga
-systemd desde /etc/web-crud/env.
+Todo lo que cambia entre desarrollo, el servidor del cliente y Vercel se lee
+de variables de entorno (ver deploy/env.example). En el servidor las carga
+systemd desde /etc/web-crud/env; en Vercel se definen en Settings >
+Environment Variables.
 """
 import os
 from pathlib import Path
 
+import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -24,6 +26,9 @@ def env_list(nombre):
     return [v.strip() for v in os.environ.get(nombre, "").split(",") if v.strip()]
 
 
+# Vercel define VERCEL=1 en el build y en las funciones.
+EN_VERCEL = bool(os.environ.get("VERCEL"))
+
 # --- Núcleo -----------------------------------------------------------------
 
 DEBUG = env_bool("DJANGO_DEBUG", False)
@@ -35,6 +40,7 @@ if not SECRET_KEY:
     else:
         raise ImproperlyConfigured(
             "Falta DJANGO_SECRET_KEY. Defínela en /etc/web-crud/env "
+            "o en las variables de entorno de Vercel "
             "(o activa DJANGO_DEBUG=1 solo en desarrollo)."
         )
 
@@ -42,6 +48,11 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 # Con HTTPS, Django exige que el origen del formulario esté confiado.
 # Ejemplo: DJANGO_CSRF_TRUSTED_ORIGINS=https://tienda.local,https://192.168.1.50
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+
+if EN_VERCEL:
+    # Los dominios *.vercel.app (producción y previews) siempre son válidos.
+    ALLOWED_HOSTS += [".vercel.app"]
+    CSRF_TRUSTED_ORIGINS += ["https://*.vercel.app"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -55,6 +66,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # WhiteNoise sirve los estáticos desde Django (en Vercel no hay Nginx).
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",  # protección CSRF
@@ -82,23 +95,42 @@ TEMPLATES = [
 ]
 
 # --- Base de datos ----------------------------------------------------------
-# SQLite en modo WAL: lecturas concurrentes sin bloquear y más tolerante a
-# cortes de luz. En el servidor vive en /srv/web-crud/data (fuera de git).
+# Si existe DATABASE_URL (Neon en Vercel) se usa Postgres. Si no, SQLite en
+# modo WAL como en el servidor del cliente: lecturas concurrentes sin bloquear
+# y más tolerante a cortes de luz (vive en /srv/web-crud/data, fuera de git).
+# En Vercel el disco es efímero: allí SQLite NO guardaría nada, por eso
+# DATABASE_URL es obligatoria.
 
-DB_PATH = Path(os.environ.get("DJANGO_DB_PATH", BASE_DIR / "data" / "db.sqlite3"))
-DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": DB_PATH,
-        "OPTIONS": {
-            "timeout": 20,
-            "transaction_mode": "IMMEDIATE",
-            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
-        },
+if DATABASE_URL:
+    DATABASES = {
+        "default": dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=60,
+            conn_health_checks=True,
+        )
     }
-}
+elif EN_VERCEL:
+    raise ImproperlyConfigured(
+        "Falta DATABASE_URL. Conecta la base de Neon al proyecto en Vercel "
+        "(Storage > Neon) o define la variable a mano."
+    )
+else:
+    DB_PATH = Path(os.environ.get("DJANGO_DB_PATH", BASE_DIR / "data" / "db.sqlite3"))
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": DB_PATH,
+            "OPTIONS": {
+                "timeout": 20,
+                "transaction_mode": "IMMEDIATE",
+                "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+            },
+        }
+    }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -134,7 +166,7 @@ LOGIN_REDIRECT_URL = "inicio"
 LOGOUT_REDIRECT_URL = "login"
 
 # --- HTTPS ------------------------------------------------------------------
-# Nginx termina el TLS y reenvía a Gunicorn con X-Forwarded-Proto. Si todavía
+# Nginx (o Vercel) termina el TLS y reenvía con X-Forwarded-Proto. Si todavía
 # pruebas por HTTP en la LAN, pon DJANGO_HTTPS=0 temporalmente.
 
 HTTPS = env_bool("DJANGO_HTTPS", not DEBUG)
@@ -164,10 +196,16 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"  # lo llena collectstatic; lo sirve Nginx
+STATIC_ROOT = BASE_DIR / "staticfiles"  # lo llena collectstatic; Nginx o WhiteNoise lo sirven
+
+if EN_VERCEL:
+    # En Vercel no corre collectstatic: WhiteNoise busca los archivos
+    # directamente en las apps (incluido el admin de Django).
+    WHITENOISE_USE_FINDERS = True
 
 # --- Logs -------------------------------------------------------------------
-# A la salida estándar: systemd los guarda en el journal (journalctl -u gunicorn).
+# A la salida estándar: systemd los guarda en el journal (journalctl -u gunicorn)
+# y Vercel los muestra en los Runtime Logs.
 
 LOGGING = {
     "version": 1,
