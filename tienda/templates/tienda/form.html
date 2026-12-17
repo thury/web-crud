@@ -1,10 +1,12 @@
 {% extends "tienda/base.html" %}
 {% block contenido %}
 <h1>{{ titulo }}</h1>
-<form method="post">
+<form method="post" class="formulario">
   {% csrf_token %}
   {{ form.as_p }}
-  <button type="submit">Guardar</button>
-  <a href="{{ cancelar_url }}">Cancelar</a>
+  <div class="acciones">
+    <button type="submit">Guardar</button>
+    <a class="enlace" href="{{ cancelar_url }}">Cancelar</a>
+  </div>
 </form>
 {% endblock %}
