@@ -1,10 +1,12 @@
 {% extends "tienda/base.html" %}
 {% block contenido %}
 <h1>¿Borrar?</h1>
-<p>{{ object }}</p>
-<form method="post">
-  {% csrf_token %}
-  <button type="submit">Sí, borrar</button>
-  <a href="{{ cancelar_url }}">Cancelar</a>
-</form>
+<div class="tarjeta">
+  <p>{{ object }}</p>
+  <form method="post" class="acciones">
+    {% csrf_token %}
+    <button type="submit" class="peligro">Sí, borrar</button>
+    <a class="enlace" href="{{ cancelar_url }}">Cancelar</a>
+  </form>
+</div>
 {% endblock %}

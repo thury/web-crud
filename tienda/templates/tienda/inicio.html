@@ -1,17 +1,38 @@
 {% extends "tienda/base.html" %}
 {% block contenido %}
 <h1>Inicio</h1>
-<p>Pedidos en borrador: <strong>{{ borradores }}</strong> · Confirmados sin entregar: <strong>{{ confirmados }}</strong></p>
+
+<div class="resumen">
+  <div class="cifra">
+    <span class="etiqueta">Pedidos en borrador</span>
+    <strong>{{ borradores }}</strong>
+    <a href="{% url 'pedido_lista' %}?estado=borrador">Ver borradores</a>
+  </div>
+  <div class="cifra">
+    <span class="etiqueta">Confirmados sin entregar</span>
+    <strong>{{ confirmados }}</strong>
+    <a href="{% url 'pedido_lista' %}?estado=confirmado">Ver confirmados</a>
+  </div>
+</div>
+
 <div class="acciones">
   <a class="boton" href="{% url 'pedido_nuevo' %}">Nuevo pedido</a>
-  <a class="boton" href="{% url 'producto_nuevo' %}">Nuevo producto</a>
+  <a class="boton secundario" href="{% url 'producto_nuevo' %}">Nuevo producto</a>
 </div>
-<h2>Stock bajo</h2>
-{% if stock_bajo %}
-<ul>
-  {% for p in stock_bajo %}<li><a href="{% url 'producto_editar' p.pk %}">{{ p.nombre }}</a>: quedan {{ p.stock }} (mínimo {{ p.stock_minimo }})</li>{% endfor %}
-</ul>
-{% else %}
-<p>Todo el inventario está por encima del mínimo.</p>
-{% endif %}
+
+<section class="tarjeta">
+  <h2>Stock bajo</h2>
+  {% if stock_bajo %}
+  <ul class="lista-stock">
+    {% for p in stock_bajo %}
+    <li>
+      <a href="{% url 'producto_editar' p.pk %}">{{ p.nombre }}</a>
+      <span class="faltante">Quedan {{ p.stock }} · mínimo {{ p.stock_minimo }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="vacio">Todo el inventario está por encima del mínimo.</p>
+  {% endif %}
+</section>
 {% endblock %}
